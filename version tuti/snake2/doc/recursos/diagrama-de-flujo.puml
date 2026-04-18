@@ -1,0 +1,87 @@
+@startuml
+skinparam style strictuml
+skinparam shadowing false
+skinparam linetype polyline
+
+title  SNAKE CASE - Diagrama de Flujo General
+
+start
+
+:Inicializar Pygame y Sintetizador PCM;
+:Generar Audio Procedural en Memoria;
+:Leer Ranking de Disco;
+
+partition "Bucle de Aplicación" {
+    while (¿Aplicación abierta?) is (Sí)
+        if (¿Estado == MENU?) then (sí)
+            :Mostrar Pantalla de Menú;
+            :Seleccionar Modo (Supervivencia / Competitivo);
+        
+        elseif (¿Estado == PLAYING?) then (sí)
+            :Iniciar Reloj (Tick Rate);
+            while (¿Nivel en curso y Jugadores Vivos?) is (Sí)
+                :Leer entrada de teclado (Input);
+                
+                if (¿Pausa (ESC)?) then (Sí)
+                    :Ir a Menú de Pausa (Pausa Inmediata);
+                endif
+                
+                :Actualizar posición de serpientes;
+                
+                if (¿Colisión con Portal?) then (Sí)
+                    :Teletransportar al otro portal;
+                    :Activar Inmunidad de 2s;
+                endif
+                
+                if (¿Colisión con Manzana?) then (Sí)
+                    if (¿Combo X2 activo?) then (Sí)
+                        :Aumentar puntaje (Doble);
+                    else (No)
+                        :Aumentar puntaje;
+                    endif
+                    :Crear nueva manzana;
+                endif
+
+                if (¿Colisión con Pared o Serpiente?) then (Sí)
+                    if (¿Inmunidad Activa?) then (Sí)
+                        :Rebotar / Invertir Dirección;
+                        :Activar Screen Shake;
+                    else (No)
+                        :Restar vida;
+                        if (¿Modo Competitivo y Vida == 0?) then (Sí)
+                            :Victoria Automática del otro jugador;
+                            :Cambiar Estado a GAME_OVER;
+                            break
+                        elseif (¿Ambos sin vidas?) then (Sí)
+                            :Cambiar Estado a GAME_OVER;
+                            break
+                        endif
+                    endif
+                endif
+
+                if (¿Tiempo de nivel == 0?) then (Sí)
+                    :Cambiar Estado a LEVEL_UP / WIN;
+                    break
+                endif
+                
+                :Renderizar frame y SFX procedimentales;
+            endwhile
+        
+        elseif (¿Estado == GAME_OVER u otros?) then (sí)
+            :Mostrar resultados y partículas;
+            :Guardar puntaje en ranking.json;
+            if (¿Usuario elige reintentar?) then (Sí)
+                :Reiniciar variables;
+            else (No)
+                :Regresar a MENU;
+            endif
+        endif
+    endwhile (No)
+}
+
+:Limpiar Memoria;
+:Cerrar Aplicación;
+
+stop
+
+@enduml

@@ -1,0 +1,65 @@
+@startuml SnakeCase_Diagrama_Estados
+
+skinparam Style strictuml
+skinparam state {
+  BackgroundColor LightBlue
+  BorderColor DarkBlue
+  ArrowColor Black
+}
+
+title Snake Case - Máquina de Estados (GameManager.state)
+
+[*] --> MENU : Inicio de la Aplicación
+
+state MENU {
+  [*] --> MostrarMenu
+}
+
+state PLAYER_SETUP {
+  [*] --> IngresoNombresYModo
+}
+
+state PLAYING {
+  [*] --> BuclePrincipal
+  BuclePrincipal : Entradas de Jugador
+  BuclePrincipal : Colisiones
+  BuclePrincipal : Update HUD/Audio
+}
+
+state PAUSED {
+  [*] --> MenuPausa
+}
+
+state WIN_LEVEL {
+  [*] --> TransicionNivel
+}
+
+state WIN_GAME {
+  [*] --> PantallaVictoria
+}
+
+state GAME_OVER {
+  [*] --> PantallaDerrota
+}
+
+MENU --> PLAYER_SETUP : Clic "Iniciar Juego"
+MENU --> [*] : Clic "Salir"
+
+PLAYER_SETUP --> PLAYING : Confirmar (Modo Supervivencia o Competitivo)
+
+PLAYING --> PAUSED : Presiona [ESC]
+PAUSED --> PLAYING : Clic "Reanudar" o [ESC]
+PAUSED --> MENU : Clic "Menú Principal"
+PAUSED --> PLAYING : Clic "Reiniciar" (Resetea estado)
+
+PLAYING --> WIN_LEVEL : Timer llega a 0 (Nivel 1 o 2) \ny al menos 1 vivo
+WIN_LEVEL --> PLAYING : Tras animación (Carga siguiente nivel)
+
+PLAYING --> WIN_GAME : Timer llega a 0 (Nivel 3) \ny al menos 1 vivo
+WIN_GAME --> MENU : Clic "Menú Principal"
+
+PLAYING --> GAME_OVER : Mueren ambos jugadores \n(O muere uno en Competitivo)
+GAME_OVER --> PLAYING : Clic "Reintentar" (Resetea nivel 1)
+GAME_OVER --> MENU : Clic "Menú Principal"
+
+@enduml

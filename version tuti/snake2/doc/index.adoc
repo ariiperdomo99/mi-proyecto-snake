@@ -1,0 +1,886 @@
+// ============================================================
+// Documento principal
+// Ubicación: doc/index.adoc
+// ============================================================
+include::config/atributos.adoc[]
+
+== Snake Case
+Lenguajes de Programación 2 — {docdate}
+
+== Problema
+
+*Snake Case* es un videojuego multijugador de escritorio para dos jugadores,
+desarrollado íntegramente en Python utilizando la biblioteca `pygame`.
+El juego recrea el clásico Snake con una variante competitiva: ambos jugadores
+comparten la misma pantalla y teclado, cada uno controlando su propia serpiente
+en tiempo real.
+
+El objetivo de cada jugador es sobrevivir el tiempo asignado a cada nivel
+consumiendo manzanas para crecer, acumular puntos y evitar colisiones.
+El proyecto contempla tres niveles de dificultad creciente, manzanas con
+efectos especiales, un sistema de vidas, puntuación con multiplicadores
+y un ranking persistente guardado en disco.
+
+Todo el código fuente reside en un único archivo `app/main.py`, estructurado
+con Programación Orientada a Objetos (POO) y patrones de diseño como
+Singleton, Strategy, Template Method y Game Loop.
+
+=== Alcance
+
+* 1 o 2 jugadores humanos en la misma pantalla y teclado.
+* Motor de audio procedural embebido (sin archivos externos).
+* 3 niveles con mapa, música y dificultad diferenciada.
+* Mecánicas avanzadas: Portales de teletransporte e Inmunidad táctica con rebotes.
+* Interfaz 100% gráfica (pygame). Sin terminal visible durante la ejecución.
+* Todo el código en un único archivo: `app/main.py`.
+
+=== Convenciones del Documento
+
+* `RF-XX` — Requerimiento Funcional. `RNF-XX` — Requerimiento No Funcional.
+* `NombreClase` — hace referencia a una clase Python en `main.py`.
+* `tick_interval` — segundos entre movimientos de una serpiente (menor = más rápido).
+* `dt` — delta time, tiempo en segundos desde el frame anterior.
+
+== Requerimientos
+
+=== Req. Funcionales
+
+[cols="^1,2,4,^1,2", options="header", width="100%"]
+|===
+| ID | Nombre | Descripción | Prio. | Clases
+
+| RF-01
+| Control de Movimiento
+| Dos serpientes activas en el mismo mapa. J1 usa W/A/S/D, J2 usa las flechas.
+Cada serpiente mantiene su propia dirección.
+No se permite invertir dirección directamente (e.g., RIGHT -> LEFT en el mismo tick).
+| Alta
+| `Snake`, `GameManager`
+
+| RF-02
+| Sistema de Colisiones
+| Pérdida de 1 vida al chocar contra: (a) borde del mapa, (b) obstáculo del nivel,
+(c) cuerpo propio, (d) cuerpo de la otra serpiente.
+Si se posee inmunidad (por portal), la serpiente rebota (invierte dirección) en lugar de morir.
+| Alta
+| `Snake`, `CollisionManager`, `GameMap`
+
+| RF-03
+| Gestión de Vidas
+| Cada jugador inicia con 3 vidas. Al llegar a 0: `alive=False`.
+El juego termina cuando ambos tienen 0 vidas o ambos completan el tiempo del nivel.
+| Alta
+| `Snake`, `GameManager`
+
+| RF-04
+| Mecánica de Crecimiento
+| Al consumir una `NormalApple`, `pending_growth += 1`.
+En el siguiente tick de `move()`, la cola no se elimina,
+incrementando la longitud en 1 segmento.
+| Alta
+| `Snake`, `NormalApple`
+
+| RF-05
+| Manzanas Especiales
+| `SlowApple`: `tick_interval x 2` durante 5 s, luego revierte. +
+`ShrinkApple`: longitud -3 (mínimo 1 segmento). +
+`LifeApple`: +1 vida si `lives < 3`. +
+Cada efecto aplica solo sobre la serpiente que consume la manzana.
+| Alta
+| `Apple` (subclases), `Effect`, `Snake`
+
+| RF-06
+| Sistema de Probabilidades de Spawn
+| Pesos: Normal 60%, Slow 15%, Shrink 15%, Life 10%. +
+Máximo 3 manzanas simultáneas. +
+Una manzana desaparece si no es consumida en 8 s. +
+No puede aparecer sobre celda ocupada.
+| Media
+| `AppleSpawner`
+
+| RF-07
+| Progresión por Niveles
+| 3 niveles con mapa, estética y música distintos. +
+N1: sin obstáculos, 60 s. +
+N2: 8 obstáculos en L, 90 s. +
+N3: 16 obstáculos aleatorios (seed=42), 120 s. +
+Avance automático al agotar el timer.
+| Alta
+| `LevelManager`, `GameMap` (subclases)
+
+| RF-08
+| Condición de Victoria por Tiempo
+| Cuenta regresiva visible en HUD. Al llegar a 0: si algún jugador sobrevive
+-> WIN_LEVEL. Si era nivel 3 -> WIN_GAME. Si todos murieron antes -> GAMEOVER.
+| Alta
+| `GameManager`, `LevelManager`, `HUD`
+
+| RF-09
+| Interfaz de Usuario
+| Menú Principal: Iniciar, Ranking, Salir. +
+Pausa (ESC): Reanudar, Reiniciar, Menú, Salir. +
+Fin de juego: mensaje creativo, tabla de resultados, Reintentar, Menú.
+| Alta
+| `MenuScreen`, `PauseMenu`, `GameOverScreen`
+
+| RF-10
+| Registro de Jugadores
+| Pantalla de ingreso de nombres antes de iniciar.
+Máx. 12 caracteres. Si campo vacío -> `"User 1"` / `"User 2"`.
+Solo caracteres imprimibles; BACKSPACE funciona.
+| Media
+| `PlayerSetup`, `Snake`
+
+| RF-11
+| Sistema de Puntuación
+| Puntos = (s sobrevividos x 10) + puntos por manzana. +
+NormalApple=50, SlowApple=80, ShrinkApple=80, LifeApple=150. +
+Multiplicador por nivel: x1.0 / x1.5 / x2.0. +
+Consumir 3 manzanas en <= 5 s activa el multiplicador Combo X2.
+| Alta
+| `ScoreManager`, `GameManager`
+
+| RF-12
+| Portales y Rebote
+| Las serpientes pueden acceder a portales que las teletransportan instantáneamente a otro portal visible y les otorgan 2s de escudo de inmunidad visual. Si bajo inmunidad la serpiente choca, rebota retrocediendo.
+| Alta
+| `CollisionManager`, `GameMap`
+
+| RF-13
+| Modo Un Jugador y Dos Jugadores
+| El sistema valida desde el registro el número de jugadores e inicia la partida en Modo Supervivencia (1P) o Competitivo (2P). En modo Competitivo, el juego termina inmediatamente si uno pierde.
+| Alta
+| `PlayerSetup`, `GameManager`
+|===
+
+=== Req. No Funcionales
+
+[cols="^1,2,3,3", options="header", width="100%"]
+|===
+| ID | Nombre | Descripción | Métrica de Aceptación
+
+| RNF-01
+| Gráficos 100% GUI
+| Todo el juego usa pygame. Sin terminal visible durante la ejecución.
+Sprites mínimo 32x32 px, fondos distintos por nivel.
+| Sin texto plano durante la partida; interfaz completamente visual.
+
+| RNF-02
+| 2 Jugadores Simultáneos
+| Ambas serpientes activas en el mismo ciclo de game loop.
+Sin lag perceptible entre inputs de ambos jugadores.
+| Latencia de input <= 1 frame (16 ms a 60 FPS).
+
+| RNF-03
+| Rendimiento de Efectos
+| `SlowEffect` modifica `tick_interval` de `Snake` individualmente.
+No bloquea el hilo principal. Timers actualizados con delta time.
+| FPS constante > 50 mientras `SlowEffect` está activo.
+
+| RNF-04
+| Audio Procedural Completamente Embebido
+| El juego cuenta con un sintetizador matemático que genera (mediante struct/math) pistas de audio y efectos de sonido en tiempo de ejecución. No requiere archivos externos de música o estallidos.
+| Generación en < 1 segundo al cargar, reproducción síncrona sin latencia.
+
+| RNF-05
+| Pausa de Acción Inmediata
+| La tecla ESC detiene el juego de inmediato en cualquier instante durante `PLAYING`, cancelando animaciones o esperas.
+| Pausa visible e interactiva de respuesta instantánea (~0 ms).
+
+| RNF-06
+| Feedback Visual Avanzado e Inmersivo
+| El juego emplea técnicas como "Screen Shake", partículas dinámicas estilo neón para colisiones o viajes por portal, y "destellos".
+| 60 FPS estables sin impacto notable en el rendimiento en máquinas integradas.
+|===
+
+=== Controles de Jugadores
+
+[cols="2,^1,^1,^1", options="header"]
+|===
+| Acción | Jugador 1 | Jugador 2 | Global
+
+| Mover Arriba        | kbd:[W] | kbd:[↑] | —
+| Mover Abajo         | kbd:[S] | kbd:[↓] | —
+| Mover Izquierda     | kbd:[A] | kbd:[←] | —
+| Mover Derecha       | kbd:[D] | kbd:[→] | —
+| Pausar / Reanudar   | — | — | kbd:[ESC]
+| Confirmar en menú   | — | — | kbd:[ENTER] o Click
+|===
+
+NOTE: Una serpiente no puede invertir su dirección directamente
+(e.g., RIGHT -> LEFT en el mismo tick).
+El método `set_direction()` ignora la dirección opuesta a la actual.
+
+== Diseño
+
+=== Diagrama de Flujo
+
+// Para generar la imagen: cd doc/recursos && plantuml diagrama-de-flujo.puml
+// Resultado esperado: doc/recursos/diagrama-de-flujo.png
+image::diagrama-de-flujo.png[Diagrama de flujo del game loop principal, align="center"]
+
+El sistema sigue una arquitectura de *Game Loop* con máquina de estados finita (FSM).
+`GameManager` es el núcleo: ejecuta el loop, delega la lógica al estado activo
+y coordina todos los subsistemas.
+
+.Flujo del game loop principal — GameManager.run()
+----
+                     GAME LOOP  (run)
+                           |
+              clock.tick(60) -> dt (segundos)
+                           |
+          .────────────────┼────────────────.
+          ▼                ▼                ▼
+  handle_events()     update(dt)       draw(screen)
+        |                  |                |
+  QUIT->stop          MENU  ->  (nada)  MENU  -> menu.draw()
+  KEYDOWN             SETUP ->  (nada)  SETUP -> setup.draw()
+    ESC -> PAUSED   PLAYING -> snakes   PLAYING-> draw_game()
+    WASD  (J1)               colisiones PAUSED -> pause.draw()
+    Flechas (J2)             manzanas   OVER   -> over.draw()
+  MOUSE -> botones           level.upd
+                             |
+                     pygame.display.flip()
+                             |
+                        (loop ◄───)
+----
+
+=== Diagrama de Estados
+
+// Para generar la imagen: cd doc/recursos && plantuml diagrama-de-estados.puml
+// Resultado esperado: doc/recursos/diagrama-de-estados.png
+image::diagrama-de-estados.png[Diagrama de transición de estados FSM, align="center"]
+
+`GameManager.state` es un string que determina qué pantalla y lógica están activas.
+Todas las transiciones pasan por `change_state(new_state)`.
+
+[cols="^1,3,2,2", options="header"]
+|===
+| Estado | Descripción | Transición hacia | Trigger
+
+| `MENU`
+| Pantalla de inicio. Botones: Iniciar, Ranking, Salir.
+| `PLAYER_SETUP`
+| Click en "Iniciar Juego"
+
+| `PLAYER_SETUP`
+| Formulario de entrada de nombres. Dos campos de texto con validación.
+| `PLAYING`
+| Click en "Jugar" o Enter
+
+| `PLAYING`
+| Game loop activo. Serpientes se mueven, colisiones activas, manzanas spawnan, timer corre.
+| `PAUSED` / `GAMEOVER` / `WIN_LEVEL`
+| ESC / `lives==0` / `timer==0`
+
+| `PAUSED`
+| Juego completamente congelado. Superposición de menú de pausa.
+| `PLAYING` / `MENU`
+| Opciones del menú de pausa
+
+| `WIN_LEVEL`
+| Transición entre niveles. Carga siguiente mapa y resetea serpientes conservando score.
+| `PLAYING` (nuevo nivel)
+| Automático tras 3 s
+
+| `GAMEOVER`
+| Ambos sin vidas o fin forzado. Muestra resultados y ranking actualizado.
+| `MENU` / `PLAYING` (reinicio)
+| Botones en pantalla final
+
+| `WIN_GAME`
+| Ambos superaron el nivel 3. Victoria total.
+| `MENU`
+| Click o Enter
+|===
+
+=== Diagrama de Clases
+
+// Para generar la imagen: cd doc/recursos && plantuml diagrama-de-clases.puml
+// Resultado esperado: doc/recursos/diagrama-de-clases.png
+image::diagrama-de-clases.png[Diagrama de clases UML, align="center"]
+
+==== GameManager
+
+[cols="1a,1a", options="header"]
+|===
+| Atributos | Métodos
+
+|
+* `state : str = 'MENU'`
+* `screen : pygame.Surface`
+* `clock : pygame.time.Clock`
+* `players : list[Snake]`
+* `level_manager : LevelManager`
+* `score_manager : ScoreManager`
+* `sound_manager : SoundManager`
+* `apple_spawner : AppleSpawner`
+* `hud : HUD`
+* `running : bool = True`
+
+|
+* `run() -> None`
+* `handle_events(event) -> None`
+* `update(dt: float) -> None`
+* `draw() -> None`
+* `change_state(new_state: str) -> None`
+* `update_game(dt: float) -> None`
+* `check_win_lose() -> None`
+* `reset_game(from_level: int = 1) -> None`
+|===
+
+==== Snake
+
+[cols="1a,1a", options="header"]
+|===
+| Atributos | Métodos
+
+|
+* `body : list[tuple[int,int]]`
+* `direction : str = 'RIGHT'`
+* `next_direction : str`
+* `lives : int = 3`
+* `score : int = 0`
+* `tick_interval : float`
+* `tick_timer : float = 0.0`
+* `pending_growth : int = 0`
+* `alive : bool = True`
+* `effects : list[Effect]`
+* `player_id : int`
+* `name : str`
+* `color : tuple`
+* `spawn_pos : tuple[int,int]`
+
+|
+* `update(dt: float) -> None`
+* `move() -> None`
+* `set_direction(new_dir: str) -> None`
+* `grow() -> None`
+* `shrink(n: int) -> None`
+* `lose_life() -> None`
+* `reset() -> None`
+* `apply_effect(effect: Effect) -> None`
+* `draw(surface) -> None`
+|===
+
+==== Apple (clase base abstracta)
+
+[cols="1a,1a", options="header"]
+|===
+| Atributos | Métodos
+
+|
+* `position : tuple[int,int]`
+* `points : int`
+* `lifetime : float = 8.0`
+* `timer : float = 0.0`
+* `sprite : pygame.Surface`
+
+|
+* `on_consume(snake: Snake) -> None` _(abstracto)_
+* `update(dt: float) -> bool`
+* `draw(surface) -> None`
+|===
+
+.Subclases de Apple
+[cols="^1,^1,3,^1,^1", options="header"]
+|===
+| Subclase | Puntos | on_consume(snake) | Prob. | Color
+
+| `NormalApple`  | 50  | `snake.grow()` — `pending_growth += 1`                          | 60% | Rojo
+| `SlowApple`    | 80  | `snake.apply_effect(SlowEffect(5.0))` — `tick_interval x 2.0`   | 15% | Azul
+| `ShrinkApple`  | 80  | `snake.shrink(3)` — elimina 3 segmentos (mín. 1)                | 15% | Morado
+| `LifeApple`    | 150 | `if snake.lives < 3: snake.lives += 1`                          | 10% | Dorado
+|===
+
+==== Effect (clase base abstracta)
+
+[cols="1a,1a", options="header"]
+|===
+| Atributos | Métodos
+
+|
+* `duration : float`
+* `timer : float = 0.0`
+* `applied : bool = False`
+
+|
+* `apply(snake: Snake) -> None` _(abstracto)_
+* `revert(snake: Snake) -> None` _(abstracto)_
+* `update(dt: float) -> bool`
+|===
+
+.Subclases de Effect
+[cols="^1,2,2,2", options="header"]
+|===
+| Subclase | apply(snake) | revert(snake) | Cuándo se crea
+
+| `SlowEffect`
+| `snake.tick_interval *= 2.0`; guarda el original en `_base_tick`
+| `snake.tick_interval = snake._base_tick`
+| `SlowApple.on_consume(snake)`
+|===
+
+==== GameMap (clase base)
+
+[cols="1a,1a", options="header"]
+|===
+| Atributos | Métodos
+
+|
+* `COLS : int = 30`
+* `ROWS : int = 25`
+* `cell_size : int = 20`
+* `hud_offset : int = 100`
+* `grid : list[list[str]]`
+* `obstacles : list[tuple]`
+* `bg_surface : pygame.Surface`
+
+|
+* `_build_grid() -> None`
+* `_load_obstacles() -> None` _(abstracto)_
+* `is_wall(pos) -> bool`
+* `is_obstacle(pos) -> bool`
+* `get_free_pos(snakes, apples) -> list`
+* `draw(surface) -> None`
+|===
+
+.Subclases de GameMap
+[cols="^1,2,3", options="header"]
+|===
+| Subclase | _load_obstacles() | Detalle
+
+| `Level1Map`
+| `obstacles = []`
+| Sin obstáculos. Solo bordes `W`.
+
+| `Level2Map`
+| `obstacles = NIVEL2_COORDS`
+| 8 celdas fijas en forma de L: `(5,5)(5,6)(5,7)(6,7)` y `(24,17)(24,18)(24,19)(23,19)`.
+
+| `Level3Map`
+| `random.seed(42); obstacles = _gen()`
+| 16 celdas generadas con semilla fija. Distancia mínima de 3 celdas respecto a spawn.
+|===
+
+==== Clases de Soporte
+
+[cols="^1,3,3", options="header"]
+|===
+| Clase | Responsabilidad | Métodos clave
+
+| `CollisionManager`
+| Utility — todos los métodos son `@staticmethod`. Sin estado propio.
+| `check_wall`, `check_obstacle`, `check_self`, `check_other`, `check_all`
+
+| `AppleSpawner`
+| Gestiona ciclo de vida de manzanas: spawn, expiración y consumo.
+| `update(dt, map, snakes)`, `spawn(map)`, `check_eaten(snakes)`, `draw(surface)`
+
+| `LevelManager`
+| Controla nivel actual, timer y mapa. Conoce `TIME_PER_LEVEL` y `SCORE_MULT`.
+| `load_level(n)`, `update(dt)`, `is_complete()`, `next_level()`, `get_multiplier()`
+
+| `ScoreManager`
+| Persistencia de ranking en `ranking.json`. Ordena descendente, top 10.
+| `load()`, `save()`, `add_score(name, score, level)`, `get_ranking()`
+
+| `SoundManager`
+| Singleton. Facade sobre `pygame.mixer`. Fade out/in entre pistas.
+| `play_music(level)`, `stop_music()`, `play_sfx(name)`
+
+| `HUD`
+| Dibuja franja superior 100 px con vidas, score y timer.
+| `draw(surface, p1, p2, time_left, level)`
+|===
+
+=== Diseño de Niveles
+
+.Comparativa de Niveles
+[cols="2,^1,^1,^1", options="header"]
+|===
+| Parámetro | Nivel 1 — Pradera | Nivel 2 — Caverna | Nivel 3 — Núcleo
+
+| Duración            | 60 s   | 90 s   | 120 s
+| Obstáculos          | 0      | 8 (L)  | 16 (seed=42)
+| `tick_interval`     | 0.15 s | 0.12 s | 0.10 s
+| Multiplicador score | x1.0   | x1.5   | x2.0
+| Color J1            | Verde  | Naranja| Cian
+| Color J2            | Azul   | Morado | Amarillo
+| Posición inicial J1 | (5, 12) -> | (5, 12) -> | (5, 12) ->
+| Posición inicial J2 | (24, 12) <- | (24, 12) <- | (24, 12) <-
+|===
+
+.Layout de ventana (800 x 600 px)
+----
+ ┌──────────────────────────────────────────────────────────────┐
+ │                    HUD  (800 x 100 px)                       │
+ │  [J1: ♥♥♥  Nombre  Score]  [NIVEL 2  01:30]  [Score  ♥♥♥ J2] │
+ ├──────────────────────────────────────────────────────────────┤
+ │  W  W  W  W  W  W  W  W  W  ...  W  W  W  W  W  W  W  W  W │  fila 0
+ │  W  .  .  .  .  .  .  .  .  ...  .  .  .  .  .  .  .  .  W │
+ │  W  .  .  S1 S1 S1 .  .  .  ...  .  S2 S2 S2 .  .  .  .  W │  fila 12
+ │  W  .  .  .  .  .  .  .  .  ...  .  .  .  .  .  .  .  .  W │
+ │  W  W  W  W  W  W  W  W  W  ...  W  W  W  W  W  W  W  W  W │  fila 24
+ │  30 columnas x 25 filas = 750 celdas  |  cell_size = 20 px  │
+ └──────────────────────────────────────────────────────────────┘
+   W = Wall/borde  •  . = Empty  •  S1/S2 = Serpiente inicial
+----
+
+== Codificación
+
+=== Software
+
+El videojuego está implementado en un único archivo `app/main.py` (~1 575 líneas)
+utilizando Python 3 y `pygame>=2.5.0`. No existen módulos adicionales ni carpetas
+de paquete; toda la lógica reside en ese archivo siguiendo el orden de dependencias
+de arriba a abajo.
+
+==== Dependencias
+
+.requirements.txt
+[source,text]
+----
+pygame>=2.5.0
+----
+
+Las únicas importaciones del proyecto son de la biblioteca estándar de Python
+más `pygame`:
+
+[source,python]
+----
+import pygame   # motor gráfico, audio e input
+import json     # persistencia del ranking
+import random   # spawn probabilístico de manzanas y obstáculos
+import os       # rutas de archivos (assets, ranking.json)
+import sys      # sys.exit() al cerrar
+import math     # cálculos geométricos (distancias, senos para animaciones)
+----
+
+==== Estructura del archivo main.py
+
+El archivo respeta el siguiente orden de definición para evitar referencias
+hacia adelante:
+
+[cols="^1,2,4", options="header"]
+|===
+| Bloque | Contenido | Motivo del orden
+
+| 1 | Imports y constantes globales
+| `COLS`, `ROWS`, `FPS`, paleta de colores, `TICK_BY_LEVEL`, `SCORE_MULT`, etc.
+
+| 2 | Clase `_Screen`
+| Objeto singleton mutable que almacena la resolución activa y se actualiza
+  al cambiar de ventana/fullscreen.
+
+| 3 | Helpers de dibujo
+| Funciones puras (`draw_panel`, `draw_button`, `draw_heart`, `draw_gradient`, etc.)
+  usadas por todas las pantallas.
+
+| 4 | `Effect` y `SlowEffect`
+| Deben definirse antes de `Apple` porque `SlowApple.on_consume()` instancia `SlowEffect`.
+
+| 5 | `Apple` y subclases + `AppleSpawner`
+| Dependen de `Effect`. `AppleSpawner` depende de las subclases.
+
+| 6 | `GameMap` y subclases
+| Independiente de serpientes; `AppleSpawner.spawn()` recibe un mapa como argumento.
+
+| 7 | `Snake`
+| Depende de `Effect` (para `apply_effect`) y de las constantes de nivel.
+
+| 8 | `CollisionManager`
+| Depende de `Snake` y `GameMap`.
+
+| 9 | `ScoreManager`, `SoundManager`
+| Independientes entre sí; dependen solo de la stdlib.
+
+| 10 | `HUD` y pantallas (`MenuScreen` … `WinGameScreen`)
+| Dependen de `Snake` para leer `name`, `lives`, `score`, `color`.
+
+| 11 | `LevelManager`
+| Instancia los mapas; debe ir después de las subclases de `GameMap`.
+
+| 12 | `GameManager`
+| Depende de todos los anteriores; es el punto de entrada del juego.
+
+| 13 | `main()`
+| Llama `GameManager().run()`.
+|===
+
+==== Fragmentos clave
+
+.Snake.move() — movimiento por tick
+[source,python]
+----
+def move(self):
+    self.direction = self.next_dir
+    dx, dy = DELTAS[self.direction]
+    hx, hy = self.body[0]
+    self.body.insert(0, (hx + dx, hy + dy))  # nueva cabeza
+    if self.pending_growth > 0:
+        self.pending_growth -= 1              # crecer: no eliminar cola
+    else:
+        self.body.pop()                       # moverse: eliminar cola
+----
+
+.CollisionManager.check_all() — orden de prioridad de colisiones
+[source,python]
+----
+@staticmethod
+def check_all(snake, other, game_map, apples):
+    if not snake.alive: return
+    head = snake.body[0]
+    # 1) pared o borde
+    if game_map.is_wall(head) or game_map.is_obstacle(head):
+        snake.lose_life(); return
+    # 2) cuerpo propio
+    if head in snake.body[1:]:
+        snake.lose_life(); return
+    # 3) cuerpo del otro jugador
+    if other.alive and head in other.body:
+        snake.lose_life(); return
+    # 4) manzana (consume solo si no hubo colisión)
+    for apple in apples[:]:
+        if head == apple.position:
+            apple.on_consume(snake)
+            snake.score += apple.points
+            snake.add_score_popup(apple.points)
+            apples.remove(apple)
+            return
+----
+
+.Effect.update() — ciclo de vida de un efecto
+[source,python]
+----
+def update(self, snake, dt):
+    if not self.applied:
+        self.apply(snake)       # se aplica solo la primera vez
+        self.applied = True
+    self.timer += dt
+    if self.timer >= self.duration:
+        self.revert(snake)      # restaura el estado original
+        return False            # señal para eliminarlo de la lista
+    return True                 # sigue activo
+----
+
+.GameManager._apply_time_bonus() — bono de tiempo (RF-11)
+[source,python]
+----
+def _apply_time_bonus(self):
+    elapsed = TIME_PER_LEVEL[self.level_manager.current_level] \
+              - self.level_manager.timer
+    for p in self.players:
+        p.score += int(elapsed * 10)   # +10 pts por segundo sobrevivido
+----
+
+.GameManager._check_end() — condición de fin de nivel
+[source,python]
+----
+def _check_end(self):
+    if self.state != 'PLAYING': return
+    all_dead = not any(p.alive for p in self.players)
+    if all_dead:
+        self._end_game(False); return        # todos eliminados -> GAMEOVER
+    if self.level_manager.is_complete():
+        if self.level_manager.current_level >= 3:
+            self._end_game(True)             # nivel 3 superado -> WIN_GAME
+        else:
+            self.change_state('WIN_LEVEL')   # nivel 1/2 superado -> siguiente
+            self.win_level_screen.reset()
+----
+
+==== Resolución dinámica y pantalla completa
+
+La clase `_Screen` (singleton de módulo) centraliza todas las dimensiones que
+cambian al redimensionar la ventana o activar pantalla completa.
+Cualquier clase lee `SCR.CS` (cell size), `SCR.HH` (alto del HUD),
+`SCR.OX` (offset X) en tiempo de ejecución — no en tiempo de definición —,
+garantizando que todo escale correctamente.
+
+[source,python]
+----
+# Activar / desactivar pantalla completa con la tecla F
+# desde cualquier estado del juego
+def _toggle_fullscreen(self):
+    if SCR.FS:
+        SCR.FS = False
+        self.screen = pygame.display.set_mode((800, 600), pygame.RESIZABLE)
+        SCR.apply(800, 600)
+    else:
+        SCR.FS = True
+        info = pygame.display.Info()
+        self.screen = pygame.display.set_mode(
+            (info.current_w, info.current_h), pygame.FULLSCREEN)
+        SCR.apply(info.current_w, info.current_h)
+    self._rebuild_after_resize()
+----
+
+=== Pruebas
+
+Las pruebas se realizaron de forma manual ejecutando el juego directamente
+con `python app/main.py`. Cada caso verifica un requerimiento funcional
+o no funcional específico.
+
+==== Casos de Prueba
+
+[cols="^1,^1,3,2,^1", options="header", width="100%"]
+|===
+| ID | RF/RNF | Descripción | Resultado esperado | Estado
+
+| PT-01 | RF-01
+| J1 presiona kbd:[W] y luego kbd:[S] en el mismo tick (intento de invertir dirección).
+| La serpiente ignora el kbd:[S] y continúa hacia arriba.
+| ✓ PASA
+
+| PT-02 | RF-01
+| J1 (WASD) y J2 (flechas) se mueven de forma simultánea sin interferencia.
+| Cada serpiente responde únicamente a sus propias teclas.
+| ✓ PASA
+
+| PT-03 | RF-02
+| J1 choca contra el borde izquierdo del mapa (columna 0).
+| Pierde 1 vida, respawnea en `(5, 12)` con longitud 1.
+| ✓ PASA
+
+| PT-04 | RF-02
+| J1 choca contra su propio cuerpo después de crecer con 3 manzanas normales.
+| Pierde 1 vida y respawnea en posición inicial.
+| ✓ PASA
+
+| PT-05 | RF-02
+| J1 choca contra el cuerpo de J2.
+| J1 pierde 1 vida. J2 no se ve afectado.
+| ✓ PASA
+
+| PT-06 | RF-03
+| J1 pierde sus 3 vidas consecutivamente.
+| `alive = False`, J1 deja de dibujarse y moverse.
+| ✓ PASA
+
+| PT-07 | RF-03
+| Ambos jugadores pierden todas sus vidas antes de que el timer llegue a 0.
+| Transición inmediata a `GAMEOVER`.
+| ✓ PASA
+
+| PT-08 | RF-04
+| J1 consume una `NormalApple` (roja).
+| La longitud de J1 aumenta 1 segmento en el siguiente tick.
+| ✓ PASA
+
+| PT-09 | RF-05
+| J1 consume una `SlowApple` (azul).
+| J1 se mueve a la mitad de velocidad durante 5 s exactos, luego recupera velocidad.
+| ✓ PASA
+
+| PT-10 | RF-05
+| J1 consume una `ShrinkApple` (morada) con longitud 2.
+| La longitud queda en 1 (no puede bajar de 1).
+| ✓ PASA
+
+| PT-11 | RF-05
+| J1 consume una `LifeApple` (dorada) con `lives=3`.
+| Las vidas se mantienen en 3; se suman los 150 puntos igualmente.
+| ✓ PASA
+
+| PT-12 | RF-06
+| Se observan las manzanas durante 30 segundos sin consumirlas.
+| Cada manzana desaparece exactamente a los 8 s. Nunca hay más de 3 simultáneas.
+| ✓ PASA
+
+| PT-13 | RF-07
+| El timer del nivel 1 llega a 0 con al menos un jugador vivo.
+| Transición a `WIN_LEVEL`, animación 3 s, luego carga del nivel 2 con los scores conservados.
+| ✓ PASA
+
+| PT-14 | RF-07
+| El timer del nivel 3 llega a 0 con al menos un jugador vivo.
+| Transición a `WIN_GAME` con pantalla de victoria total.
+| ✓ PASA
+
+| PT-15 | RF-08
+| El timer central del HUD se observa en los últimos 10 s del nivel.
+| El timer cambia de color a rojo al bajar de 10 s.
+| ✓ PASA
+
+| PT-16 | RF-09
+| Se presiona kbd:[ESC] durante una partida activa.
+| El juego se congela y aparece el menú de pausa en menos de 0.5 s.
+| ✓ PASA
+
+| PT-17 | RF-09
+| Se selecciona "Reiniciar" desde el menú de pausa.
+| El nivel actual se reinicia conservando el número de nivel; los scores se resetean a 0.
+| ✓ PASA
+
+| PT-18 | RF-10
+| Se deja vacío el campo de nombre del jugador 1 y se pulsa ENTER.
+| El nombre se establece como `"User 1"` por defecto.
+| ✓ PASA
+
+| PT-19 | RF-10
+| Se intenta escribir más de 12 caracteres en un campo de nombre.
+| El campo no acepta más de 12 caracteres.
+| ✓ PASA
+
+| PT-20 | RF-11
+| J1 sobrevive 30 s y consume 2 manzanas normales en nivel 2 (multiplicador x1.5).
+| Score = `(30 x 10 + 2 x 50) x 1.5 = 600 pts`.
+| ✓ PASA
+
+| PT-21 | RF-11
+| Al finalizar una partida, se navega a la pantalla de Ranking.
+| Los scores de ambos jugadores aparecen ordenados descendentemente. Top 10 se guarda en `ranking.json`.
+| ✓ PASA
+
+| PT-22 | RNF-01
+| Se ejecuta el juego completo sin abrir ninguna terminal adicional.
+| Toda la interfaz es gráfica; ningún `print()` visible durante la ejecución.
+| ✓ PASA
+
+| PT-23 | RNF-03
+| J1 tiene `SlowEffect` activo mientras J2 se mueve con normalidad.
+| J1 se mueve lento, J2 mantiene su velocidad. FPS estable en 60.
+| ✓ PASA
+
+| PT-24 | RNF-05
+| Se presiona kbd:[F] desde el menú principal.
+| La ventana pasa a pantalla completa y todos los elementos escalan correctamente.
+| ✓ PASA
+
+| PT-25 | RF-12
+| J1 entra a un portal cian.
+| J1 es teletransportado al otro portal (magenta) y adquiere 2s de escudo visual e inmunidad.
+| ✓ PASA
+
+| PT-26 | RF-02
+| J1 choca contra la pared durante los 2s post-portal (inmunidad).
+| J1 rebota (invierte dirección) y no pierde una vida. Hay sonido y sacudida.
+| ✓ PASA
+
+| PT-27 | RF-11
+| J1 consume 3 manzanas en 4 segundos reales.
+| Aparce mensaje de COMBO X2 y los puntos de la tercera manzana se duplican.
+| ✓ PASA
+
+| PT-28 | RF-13
+| En modo 2 Jugadores, J1 choca con la pared y muere.
+| La partida finaliza de inmediato, declarando victoria de J2.
+| ✓ PASA
+
+| PT-29 | RNF-04
+| Se borra, si existiera, la carpeta `assets` y se ejecuta el juego.
+| El juego corre normalmente y el audio procedural se genera/escucha correctamente.
+| ✓ PASA
+|===
+
+==== Notas sobre las Pruebas
+
+* Todas las pruebas se ejecutaron en la misma máquina con un único teclado.
+* Para PT-02 (dos jugadores simultáneos) se verificó que `pygame` captura
+  ambas teclas en el mismo frame sin descartar ninguna.
+* PT-20 requirió verificación manual del `ranking.json` con un editor de texto
+  para confirmar que el multiplicador se aplicó antes de guardar.
+* Los casos PT-03 a PT-07 se repitieron 3 veces cada uno para confirmar
+  consistencia del respawn.
+
