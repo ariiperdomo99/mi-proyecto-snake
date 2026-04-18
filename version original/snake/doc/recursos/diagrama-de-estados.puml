@@ -1,0 +1,162 @@
+@startuml SnakeCase_Diagrama
+
+skinparam classAttributeIconSize 0
+skinparam Style strictuml
+
+title Snake Case - Diagrama de Clases 
+
+class GameManager <<Singleton>> {
+    +state : str
+    +screen : pygame.Surface
+    +clock : pygame.time.Clock
+    +players : list
+    +level_manager : LevelManager
+    +score_manager : ScoreManager
+    +sound_manager : SoundManager
+    +apple_spawner : AppleSpawner
+    +hud : HUD
+    +running : bool
+    +run() : None
+    +handle_events(event) : None
+    +update(dt: float) : None
+    +draw() : None
+    +change_state(new_state: str) : None
+    +update_game(dt: float) : None
+    +check_win_lose() : None
+    +reset_game(from_level: int) : None
+}
+
+class Snake {
+    +body : list
+    +direction : str
+    +next_direction : str
+    +lives : int = 3
+    +score : int = 0
+    +tick_interval : float
+    +tick_timer : float
+    +pending_growth : int
+    +alive : bool
+    +effects : list
+    +player_id : int
+    +name : str
+    +color : tuple
+    +spawn_pos : tuple
+    +update(dt: float) : None
+    +move() : None
+    +set_direction(new_dir: str) : None
+    +grow() : None
+    +shrink(n: int) : None
+    +lose_life() : None
+    +reset() : None
+    +apply_effect(effect: Effect) : None
+    +draw(surface) : None
+}
+
+class AppleSpawner {
+    +apples : list
+    +max_apples : int = 3
+    +spawn_cd : float
+    +TYPES : list
+    +WEIGHTS : list
+    +update(dt, game_map, snakes) : None
+    +spawn(game_map) : None
+    +check_eaten(snakes) : None
+}
+
+class LevelManager {
+    +current_level : int = 1
+    +timer : float
+    +game_map : GameMap
+    +load_level(n: int) : None
+    +update(dt: float) : None
+    +is_complete() : bool
+    +next_level() : bool
+}
+
+class SoundManager <<Singleton>> {
+    +sfx : dict
+    +play_music(level: int) : None
+    +play_sfx(name: str) : None
+}
+
+class ScoreManager {
+    +ranking : list
+    +load() : None
+    +save() : None
+    +add_score(name, score, level) : None
+}
+
+class CollisionManager <<Utility>> {
+    +check_all(snake, other, map, apples) : None
+}
+
+class GameMap {
+    +COLS : int = 30
+    +ROWS : int = 25
+    +grid : list
+    +obstacles : list
+    +bg_surface : pygame.Surface
+    #_build_grid() : None
+    #_load_obstacles() : None
+    +is_wall(pos: tuple) : bool
+    +is_obstacle(pos: tuple) : bool
+    +get_free_pos(snakes, apples) : list
+}
+
+class Apple {
+    +position : tuple
+    +points : int
+    +lifetime : float = 8.0
+    +timer : float
+    +sprite : pygame.Surface
+    +on_consume(snake: Snake) : None
+    +update(dt: float) : None
+    +draw(surface) : None
+}
+
+class Effect {
+    +duration : float
+    +timer : float
+    +applied : bool
+    +apply(snake: Snake) : None
+    +revert(snake: Snake) : None
+    +update(dt: float) : bool
+}
+
+' Clases hijas de Apple
+class NormalApple
+class SlowApple
+class ShrinkApple
+class LifeApple
+
+NormalApple -up-|> Apple
+SlowApple -up-|> Apple
+ShrinkApple -up-|> Apple
+LifeApple -up-|> Apple
+
+' Clases hijas de Map
+class Level1Map
+class Level2Map
+class Level3Map
+
+Level1Map -up-|> GameMap
+Level2Map -up-|> GameMap
+Level3Map -up-|> GameMap
+
+' Clases hijas de Effect
+class SlowEffect
+SlowEffect -up-|> Effect
+
+' Relaciones de Composición y Agregación
+GameManager *-- "2" Snake
+GameManager *-- AppleSpawner
+GameManager *-- LevelManager
+GameManager *-- SoundManager
+GameManager *-- ScoreManager
+GameManager ..> CollisionManager : uses
+
+AppleSpawner o-- Apple
+LevelManager o-- GameMap
+Snake o-- Effect
+
+@enduml

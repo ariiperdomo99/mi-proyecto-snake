@@ -1,0 +1,48 @@
+// ============================================================
+// Plantilla de atributos del documento
+// Ubicación: doc/config/atributos.adoc
+// Referenciado desde: doc/index.adoc  con  include::config/atributos.adoc[]
+// ============================================================
+ 
+// ── Metadatos ────────────────────────────────────────────────
+:docdate:           2026-03-13
+:encoding:          utf-8
+:lang:              es
+ 
+// ── Apariencia y navegación ──────────────────────────────────
+:icons:             font
+:toc:               right
+:toc-title:         Tabla de Contenido
+:toclevels:         3
+:sectnums!:
+:doctype:           book
+ 
+// ── Extensiones ──────────────────────────────────────────────
+:copyblocks:
+:linkattrs:
+:experimental:
+:plantuml:
+ 
+// ── Etiquetas de captions ────────────────────────────────────
+:figure-caption:    Figura
+:example-caption:   Ejemplo
+:table-caption:     Tabla
+ 
+// ── Ruta de imágenes ─────────────────────────────────────────
+// IMPORTANTE: :imagesdir: siempre se resuelve relativo al archivo
+// que Asciidoctor compila, que es doc/index.adoc — NO relativo
+// a este archivo (doc/config/atributos.adoc).
+//
+// Estructura real en disco:
+//   doc/
+//   ├── index.adoc          <- archivo que compila Asciidoctor
+//   ├── config/
+//   │   └── atributos.adoc  <- este archivo (solo define atributos)
+//   └── recursos/
+//       ├── diagrama-de-flujo.png
+//       ├── diagrama-de-estados.png
+//       └── diagrama-de-clases.png
+//
+// Ruta correcta: desde doc/index.adoc hacia doc/recursos/
+// es simplemente "recursos/" (sin ../)
+:imagesdir:         recursos/

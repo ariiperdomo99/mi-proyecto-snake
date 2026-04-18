@@ -1,0 +1,63 @@
+@startuml
+skinparam style strictuml
+skinparam shadowing false
+skinparam linetype polyline
+
+title  SNAKE CASE - Diagrama de Flujo General
+
+start
+
+:Inicializar Pygame;
+:Cargar Assets (Imágenes, Sonidos, JSON);
+
+partition "Bucle de Aplicación" {
+    while (¿Aplicación abierta?) is (Sí)
+        if (¿Estado == MENU?) then (sí)
+            :Mostrar Pantalla de Menú;
+            :Esperar interacción (Jugar/Ranking/Salir);
+        
+        elseif (¿Estado == PLAYING?) then (sí)
+            :Iniciar Reloj (Tick Rate);
+            while (¿Nivel en curso?) is (Sí)
+                :Leer entrada de teclado (Input);
+                :Actualizar posición de serpientes;
+                
+                if (¿Colisión con Manzana?) then (Sí)
+                    :Aumentar puntaje;
+                    :Crear nueva manzana;
+                endif
+
+                if (¿Colisión con Pared o Serpiente?) then (Sí)
+                    :Restar vida;
+                    if (¿Vidas == 0?) then (Sí)
+                        :Cambiar Estado a GAME_OVER;
+                        break
+                    endif
+                endif
+
+                if (¿Tiempo de nivel == 0?) then (Sí)
+                    :Cambiar Estado a LEVEL_UP;
+                    break
+                endif
+                
+                :Renderizar frame (Dibujar todo);
+            endwhile
+        
+        elseif (¿Estado == GAME_OVER?) then (sí)
+            :Mostrar resultados;
+            :Guardar puntaje en ranking.json;
+            if (¿Usuario elige reintentar?) then (Sí)
+                :Reiniciar variables;
+            else (No)
+                :Regresar a MENU;
+            endif
+        endif
+    endwhile (No)
+}
+
+:Limpiar Memoria;
+:Cerrar Aplicación;
+
+stop
+
+@enduml
